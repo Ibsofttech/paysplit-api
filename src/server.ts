@@ -1,8 +1,8 @@
 import app from "./app.js";
+import { env } from "./config/env.js";
 
-const PORT = process.env.PORT || 300
 
-app.listen(3000, () => {
-    console.log(`Paysplit API is runnnin on port ${PORT}`);
+app.listen(env.PORT, () => {
+    
 })
 
