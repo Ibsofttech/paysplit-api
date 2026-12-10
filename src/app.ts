@@ -1,39 +1,37 @@
 import express from "express";
-import { z } from "zod"
-import swaggerUi from "swagger-ui-express"
-import { registry, generateOpenApiDocument } from "./docs/openapi.js";
+import swaggerUi from "swagger-ui-express";
+import { z } from "zod";
+import { rateLimit } from "express-rate-limit";
+import { registry, generateOpenApiDocument } from "./docs/openapi";
+import { authRouter } from "./modules/auth/auth.routes";
+import { errorHandler } from "./middleware/errorHandler";
 
+const app = express();
 
-const app = express()
+app.set("trust proxy", 1);
+app.use(express.json({ limit: "100kb" }));
 
+// ---------- System ----------
 registry.registerPath({
-    method: "get",
-    path: "/health",
-    tags: ["system"],
-    summary: "check that the API is running",
-    responses: {
-        200: {
-            description: "API is up",
-            "content": {
-                "application/json": {
-                    schema: z.object({status: z.string() })
-                }
-            }
-        }
-    }
-})
-
-
-app.get("/health", (req, res) => {
-    res.json({ status: "healthy"})
+  method: "get", path: "/health", tags: ["System"], summary: "Check that the API is running",
+  responses: { 200: { description: "API is up", content: { "application/json": { schema: z.object({ status: z.string() }) } } } },
+});
+app.get("/health", (_req, res) => {
+  res.json({ status: "ok" });
 });
 
-const openApiDoc = generateOpenApiDocument();
+// ---------- Feature routes ----------
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 50 });
+app.use("/auth", authLimiter, authRouter);
 
-app.get("/openapi.json", (req, res) => {
+// ---------- Docs (after all routes) ----------
+const openApiDoc = generateOpenApiDocument();
+app.get("/openapi.json", (_req, res) => {
   res.json(openApiDoc);
 });
-
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiDoc));
 
-export default app
+// ---------- Errors (always last) ----------
+app.use(errorHandler);
+
+export default app;
