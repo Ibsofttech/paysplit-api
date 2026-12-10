@@ -4,6 +4,9 @@ import { z } from "zod";
 import { rateLimit } from "express-rate-limit";
 import { registry, generateOpenApiDocument } from "./docs/openapi";
 import { authRouter } from "./modules/auth/auth.routes";
+import { beneficiariesRouter, banksRouter } from "./modules/beneficiaries/beneficiaries.routes";
+import { rulesRouter } from "./modules/rules/rules.routes";
+import { requireAuth } from "./middleware/requireAuth";
 import { errorHandler } from "./middleware/errorHandler";
 
 const app = express();
@@ -23,6 +26,11 @@ app.get("/health", (_req, res) => {
 // ---------- Feature routes ----------
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 50 });
 app.use("/auth", authLimiter, authRouter);
+
+// Everything below requires a logged-in user
+app.use("/banks", requireAuth, banksRouter);
+app.use("/beneficiaries", requireAuth, beneficiariesRouter);
+app.use("/split-rules", requireAuth, rulesRouter);
 
 // ---------- Docs (after all routes) ----------
 const openApiDoc = generateOpenApiDocument();
