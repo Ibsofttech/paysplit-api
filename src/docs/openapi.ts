@@ -4,6 +4,7 @@ import { z } from "zod";
 extendZodWithOpenApi(z);
 
 export const registry = new OpenAPIRegistry();
+registry.registerComponent("securitySchemes", "bearerAuth", { type: "http", scheme: "bearer" });
 
 export function generateOpenApiDocument() {
   const generator = new OpenApiGeneratorV3(registry.definitions);
