@@ -1,7 +1,9 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "../config/env";
 import { AppError } from "../lib/errors";
 
 const BASE_URL = "https://api.paystack.co";
+const isTestMode = env.PAYSTACK_SECRET_KEY.startsWith("sk_test_");
 type PaystackResponse<T> = { status: boolean; message: string; data: T };
 
 async function request<T>(path: string, options: { method?: "GET" | "POST"; body?: unknown } = {}): Promise<T> {
@@ -39,4 +41,30 @@ export const paystack = {
       method: "POST",
       body: { type: "nuban", name: input.name, account_number: input.accountNumber, bank_code: input.bankCode, currency: "NGN" },
     }),
+
+  createCustomer: (input: { email: string; firstName: string; lastName: string; phone: string }) =>
+    request<{ customer_code: string }>("/customer", {
+      method: "POST",
+      body: { email: input.email, first_name: input.firstName, last_name: input.lastName, phone: input.phone },
+    }),
+
+  createDedicatedAccount: (customerCode: string) =>
+    request<{ account_number: string; account_name: string; bank: { name: string } }>("/dedicated_account", {
+      method: "POST",
+      body: { customer: customerCode, preferred_bank: isTestMode ? "test-bank" : "wema-bank" },
+    }),
+
+  initiateTransfer: (input: { amount: number; recipient: string; reference: string; reason: string }) =>
+    request<{ transfer_code: string; status: string; reference: string }>("/transfer", {
+      method: "POST",
+      body: { source: "balance", currency: "NGN", amount: input.amount, recipient: input.recipient, reference: input.reference, reason: input.reason },
+    }),
+
+  isValidSignature(rawBody: Buffer, signature: string | undefined): boolean {
+    if (!signature) return false;
+    const expected = createHmac("sha512", env.PAYSTACK_SECRET_KEY).update(rawBody).digest("hex");
+    const a = Buffer.from(expected);
+    const b = Buffer.from(signature);
+    return a.length === b.length && timingSafeEqual(a, b);
+  },
 };
