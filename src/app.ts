@@ -8,11 +8,21 @@ import { beneficiariesRouter, banksRouter } from "./modules/beneficiaries/benefi
 import { rulesRouter } from "./modules/rules/rules.routes";
 import { requireAuth } from "./middleware/requireAuth";
 import { errorHandler } from "./middleware/errorHandler";
+import { walletRouter } from "./modules/wallet/wallet.routes";
+import { paystackWebhookRouter } from "./modules/webhooks/paystack.webhook";
+
 
 const app = express();
 
 app.set("trust proxy", 1);
-app.use(express.json({ limit: "100kb" }));
+app.use(express.json({
+  limit: "100kb",
+  verify: (req, _res, buf) => {
+    (req as express.Request).rawBody = buf; // needed to check webhook signatures
+  },
+}));
+app.use("/wallet", requireAuth, walletRouter);
+app.use("/webhooks/paystack", paystackWebhookRouter); // no requireAuth: Paystack proves itself with the signature
 
 // ---------- System ----------
 registry.registerPath({
