@@ -54,7 +54,12 @@ export const paystack = {
       body: { customer: customerCode, preferred_bank: isTestMode ? "test-bank" : "wema-bank" },
     }),
 
-  // Paystack signs each webhook body with HMAC-SHA512 using our secret key
+  initiateTransfer: (input: { amount: number; recipient: string; reference: string; reason: string }) =>
+    request<{ transfer_code: string; status: string; reference: string }>("/transfer", {
+      method: "POST",
+      body: { source: "balance", currency: "NGN", amount: input.amount, recipient: input.recipient, reference: input.reference, reason: input.reason },
+    }),
+
   isValidSignature(rawBody: Buffer, signature: string | undefined): boolean {
     if (!signature) return false;
     const expected = createHmac("sha512", env.PAYSTACK_SECRET_KEY).update(rawBody).digest("hex");
