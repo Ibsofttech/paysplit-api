@@ -10,6 +10,8 @@ const envSchema = z.object({
   DOJAH_SECRET_KEY: z.string().min(1),
   DOJAH_BASE_URL: z.string().url().default("https://sandbox.dojah.io"),
   CRON_SECRET: z.string().min(16).optional(),
+  BREVO_API_KEY: z.string().min(1).optional(),
+  EMAIL_FROM: z.string().email().optional(),
 });
 
 export const env = envSchema.parse(process.env);
