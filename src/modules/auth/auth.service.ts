@@ -5,6 +5,7 @@ import { hashPassword, verifyPassword, generateToken, sha256 } from "../../lib/c
 import { AppError } from "../../lib/errors";
 import { env } from "../../config/env";
 import type { SignupInput, LoginInput, ResetPasswordInput } from "./auth.schemas";
+import { sendEmail } from "../../integrations/email";
 
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const RESET_TTL_MS = 30 * 60 * 1000; // 30 minutes
@@ -80,6 +81,15 @@ export async function forgotPassword(email: string) {
   await db.insert(auditLogs).values({ userId: user.id, action: "auth.password_reset_requested" });
 
   // TODO: send by email (notifications step)
+    await sendEmail({
+    to: user.email,
+    subject: "Reset your PaySplit password",
+    text:
+      `Hi ${user.fullName},\n\n` +
+      `Use this code to reset your password. It expires in 30 minutes and works once:\n\n${token}\n\n` +
+      `Send it with your new password to POST /auth/reset-password.\n` +
+      `If you didn't ask for this, you can ignore this email.\n\n- PaySplit`,
+  });
   if (env.NODE_ENV !== "production") console.log(`[dev] password reset token for ${user.email}: ${token}`);
 }
 
