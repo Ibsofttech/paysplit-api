@@ -1,12 +1,12 @@
 # PaySplit API
 
-PaySplit automatically splits an incoming salary into savings and transfers to other people, based on rules the user defines. This repository is the backend: a documented REST API plus the split engine, ledger, KYC, scheduling and payment integration behind it.
+PaySplit automatically splits an incoming salary into savings and transfers to other people, based on rules the user defines. This repository is the backend: a documented REST API plus the split engine, ledger, KYC, email notifications, scheduling and payment integration behind it.
 
 - **Live API:** https://paysplit-api-yxkb.onrender.com
 - **Interactive docs (Swagger):** https://paysplit-api-yxkb.onrender.com/docs
 - **OpenAPI spec:** https://paysplit-api-yxkb.onrender.com/openapi.json (copy in `docs/openapi.json`)
-- **Postman collection:** `docs/PaySplit.postman_collection.json`
 - **Tool choices:** `docs/TOOL_CHOICES.md`
+- **Demo video:** _link coming soon_
 
 > The free host sleeps after ~15 minutes idle. The first request can take up to a minute; open https://paysplit-api-yxkb.onrender.com/health first.
 
@@ -17,6 +17,7 @@ PaySplit automatically splits an incoming salary into savings and transfers to o
 3. The pay-in triggers the **split engine**: rules run in priority order, moving money to **savings** (internal) or to **beneficiaries** (Paystack transfers).
 4. Paystack reports each transfer's outcome by webhook; failures are **refunded to the wallet**.
 5. Splits also run on a **monthly pay cycle** (external cron) and on a **manual trigger**.
+6. Key events (split completed, transfer succeeded or failed, KYC result) create a **notification** and send a **transactional email**.
 
 ## Design decisions
 
@@ -48,9 +49,15 @@ Money is **reserved** in the ledger (wallet → payouts) inside the DB transacti
 - **Tier 0 (unverified):** splits to savings only, no payouts.
 - **Tier 1 (verified):** payouts up to **₦5,000,000 per split run**.
 
+### Notifications and email
+- Every key event goes through one function (`src/lib/notify.ts`): it stores the notification (`GET /notifications`) and sends a transactional email via **Brevo**.
+- Emails sent: password-reset code, split completed, transfer succeeded, transfer failed (money returned), KYC result.
+- **Email is a side effect:** the sender never throws. A failed email is logged and can never block or undo a money movement.
+
 ### Security
 - Passwords hashed with **scrypt** + per-user salt; constant-time comparison.
 - **Opaque session tokens**: only a SHA-256 hash is stored; sessions are revocable (logout; password reset revokes all).
+- Password-reset codes are emailed, expire after 30 minutes, work once, and are stored only as a hash.
 - Every query is scoped to the authenticated user (prevents IDOR); other users' records return **404**, not 403.
 - Webhooks verified with **HMAC-SHA512** over the raw body.
 - Inputs validated with **Zod**; consistent error shape `{ error: { code, message } }`; 503 when the database is unreachable, 413 for oversized bodies.
@@ -77,9 +84,19 @@ Money is **reserved** in the ledger (wallet → payouts) inside the DB transacti
 
 Full request/response details: https://paysplit-api-yxkb.onrender.com/docs
 
+## Try it on the live API
+
+1. Open https://paysplit-api-yxkb.onrender.com/docs.
+2. **POST /auth/signup** with your email and an 8+ character password, then click **Authorize** and paste the returned `token`.
+3. **POST /beneficiaries** with Paystack's test account: `{ "name": "Mum", "accountNumber": "1000000001", "bankCode": "057" }`.
+4. **POST /split-rules**: `{ "type": "fixed", "value": 20000000, "destination": "savings" }` (₦200,000), then a 10% rule for Mum: `{ "type": "percentage", "value": 1000, "destination": "beneficiary", "beneficiaryId": "<Mum's id>" }`.
+5. **POST /auth/forgot-password** with your email to receive a real reset-code email.
+
+Salary pay-ins arrive as Paystack webhooks signed with the server's secret key, so they can't be sent from outside; the demo video shows one end to end, and the command below runs it locally with your own sandbox key.
+
 ## Run locally
 
-Requirements: Node 20+, a PostgreSQL database (Neon free tier used), Paystack and Dojah sandbox accounts.
+Requirements: Node 20+, a PostgreSQL database (Neon free tier used), Paystack and Dojah sandbox accounts, and optionally a Brevo account for email.
 
 ```bash
 git clone https://github.com/ibsofttech/paysplit-api.git
@@ -97,16 +114,19 @@ npm run dev               # http://localhost:3000/docs
 | `npm run build` / `npm start` | Compile to `dist/` and run |
 | `npm run db:generate` / `db:migrate` | Create / apply migrations |
 
+Without `BREVO_API_KEY` and `EMAIL_FROM`, the app still runs; emails are logged instead of sent.
+
 ### Simulate a pay-in
 
 ```bash
 export $(grep PAYSTACK_SECRET_KEY .env)
-BODY='{"event":"charge.success","data":{"reference":"demo-001","amount":60000000,"currency":"NGN","customer":{"customer_code":"CUS_xxx"}}}'
+USER_ID=<your user id from GET /auth/me>
+BODY='{"event":"charge.success","data":{"reference":"demo-001","amount":60000000,"currency":"NGN","metadata":{"userId":"'$USER_ID'"}}}'
 SIG=$(printf '%s' "$BODY" | openssl dgst -sha512 -hmac "$PAYSTACK_SECRET_KEY" | awk '{print $NF}')
 curl -X POST http://localhost:3000/webhooks/paystack -H "Content-Type: application/json" -H "x-paystack-signature: $SIG" -d "$BODY"
 ```
 
-Replace `http://localhost:3000` with `https://paysplit-api-yxkb.onrender.com` to run it against the live API.
+Use a new `reference` each time; repeating one is treated as a duplicate and ignored (that's the protection working).
 
 ### Sandbox test data
 - Paystack transfer recipient: account `1000000001`, bank code `057` (Zenith)
@@ -115,7 +135,7 @@ Replace `http://localhost:3000` with `https://paysplit-api-yxkb.onrender.com` to
 ## Known limitations (honest status)
 
 - **KYC uses Dojah's sandbox**, which returns mock data; live mode only needs live keys and `DOJAH_BASE_URL=https://api.dojah.io`.
-- **Emails are not sent.** Notifications (split completed, transfer succeeded/failed, KYC result) are stored and exposed via `GET /notifications`, and the email send is logged in one place (`src/lib/notify.ts`) ready for a provider.
+- **Email sender** is a verified personal address on Brevo's free tier (300 emails/day); production would use a company domain.
 - **Statements** are JSON (entries + period totals), not PDF.
 - **No automated test suite yet**; flows were tested manually via Swagger, curl, and signed webhook simulation.
 - The percentage-budget check on rule creation is not locked against concurrent requests; the engine still caps allocations at the available amount.

@@ -11,6 +11,7 @@
 | API docs | **@asteasolutions/zod-to-openapi + swagger-ui-express** | Docs are generated from the same schemas used for validation, so they can't drift from the code. Spec at `/openapi.json`, interactive UI at `/docs`. |
 | Payments | **Paystack (test mode)** | Nigerian provider with dedicated virtual accounts (salary collection), transfer recipients and transfers, plus signed webhooks. |
 | KYC | **Dojah (sandbox)** | Nigerian NIN/BVN lookup with selfie face match plus a liveness check, in a free sandbox with the same API shape as production. |
+| Email | **Brevo (free tier)** | Transactional email API that allows a verified personal sender, so no company domain is needed. 300 emails/day free. Wrapped behind one `sendEmail` function, so switching providers touches one file. |
 | Auth | **Opaque session tokens + scrypt** | Sessions in the DB can be revoked immediately (logout, password reset), unlike JWTs. Only token hashes are stored. |
 | Rate limiting | **express-rate-limit** | Slows password guessing on auth routes and limits paid KYC calls. |
 | Hosting | **Render (free web service)** | Long-running Node process (needed for webhooks), deploys from GitHub, health checks. Vercel was not used because its serverless model fits scheduled jobs and long-running processes less well. |
